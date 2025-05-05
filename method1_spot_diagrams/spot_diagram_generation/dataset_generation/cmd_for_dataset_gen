@@ -1,0 +1,2 @@
+python -m multigeneration.make_spot_bare_dataset --function 4l_info --N 500 --name 4l_info_May_20 --seed_samples 0
+python -m multigeneration.make_spot_bare_dataset --function 3l_rand --N 150000 --name stacked_raw_data/3l_rand_May_22 --seed_samples 0
