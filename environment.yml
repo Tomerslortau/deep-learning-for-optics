@@ -15,5 +15,6 @@ dependencies:
   - pytorch-cuda=11.8  # Explicitly install the CUDA-enabled package
   - h5py
   - tqdm
+  - opencv-python # For image cropping script, included in method 2
   - pip:
       - os-sys  # Optional: standard library modules don't require installation
