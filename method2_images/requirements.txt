@@ -3,3 +3,4 @@ numpy
 PyTorch
 matplotlib
 tqdm
+opencv-python
