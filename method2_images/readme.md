@@ -10,12 +10,13 @@ A modular, DDP-ready deep learning pipeline for predicting translational and rot
 ```bash
 git clone https://github.com/your-org/images2faults.git
 cd Images2Faults
-
+```
 ### 2. Create an environment for the repository's usage (or choose an existing one).
 ### 3. Activate your created / selected environment.
 ### 4. Install the package to the environment
+```bash
 pip install -e .
-
+```
 
 ### Data Content
 - Directory name: 2lens
@@ -73,6 +74,10 @@ pip install -e .
 
 ### Scripts Usage (on linux)
 1. Run scripts/preprocess.py. Usage example for Linux:
+```bash
 python -u scripts/preprocess.py --input_filename 2lens/images.hdf5 --output_filename 2lens/cropped_images.hdf5 --new_data_from 0 --new_data_to 100 --thresholds_filename 2lens/ts.json --max_sizes_filename 2lens/max_sizes.json --example_0_pics_dir 2lens/example_0_pics --thresholds 500
+```
 2. Run scripts/train.py using setup json file with structure as in setup_2lens.json. Usage example for Linux:
+```bash
 python -u scripts/train.py --setup setup_2lens.json
+```
