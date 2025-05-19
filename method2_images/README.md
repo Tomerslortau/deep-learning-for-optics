@@ -76,7 +76,7 @@ pip install -e .
 	
 
 
-### Scripts Usage (on linux)
+## Scripts Usage (on linux)
 1. Run scripts/preprocess.py. Usage example for Linux:
 ```bash
 python -u scripts/preprocess.py --input_filename 2lens/images.hdf5 --output_filename 2lens/cropped_images.hdf5 --new_data_from 0 --new_data_to 100 --thresholds_filename 2lens/ts.json --max_sizes_filename 2lens/max_sizes.json --example_0_pics_dir 2lens/example_0_pics --thresholds 500
