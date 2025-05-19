@@ -38,7 +38,8 @@ pip install -e .
 	- new_data_from: index in the images datasets from which to add new data. Default value: 0.
 	- new_data_to: index in images datasets till which to add new data (exclusive). Default value: -1 which is converted to the end index of the images dataset.
 	- thresholds_filename: JSON file with intensity lower bounds for each images dataset.
-	- max_sizes_filename: JSON file for initial sizes of maximal bounding boxes for regions with high intensity (w.r.t. thresholds), which determines the cropped images' sizes.
+	- max_sizes_filename: JSON file for sizes of the maximal bounding boxes for the regions in the images with high intensity (w.r.t. thresholds), which determine the cropped images' sizes.
+   	NOTE: if the file does not exist or new_data_from is 0 then it is calculated during the run of the script.
 	- example_0_pics_dir: relative path to directory for the first cropped images of each dataset (i.e. for index 0)
 	- thresholds: List of intensity lower bounds for each images dataset. Optional value, unless thresholds file does not exist.
 		Note: These values are considered only if thresholds file does not exist.
