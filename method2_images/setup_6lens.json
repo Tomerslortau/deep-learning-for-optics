@@ -1,0 +1,38 @@
+{
+    "dataset": {
+        "images_file": "6lens/cropped_images.hdf5",
+        "labels_file": "6lens/labels.hdf5",
+        "stats_dir":"6lens/stats",
+        "seed": null,
+        "truncate_to": null
+    },
+    "model": {
+        "lr": 1e-2,
+        "optimizer": "AdamW", 
+        "weight_decay": 0.0001, 
+        "lr_scheduler_decay": 0.5, 
+        "use_warmup": true,
+        "mode": "train",
+        "init_checkpoint": null,
+        "gradient_accumulation_steps": 2,
+        "num_epochs": 261
+    },
+    "torch": {
+        "port":29500,
+        "seed":null,
+        "devices": []
+    },
+    "dataloader": {
+        "stats_batch_size": 16,
+        "train_batch_size": 4,
+        "num_workers": 0,
+        "pin_memory": false,
+        "persistent_workers": false, 
+        "prefetch_factor": null
+    },
+    "results":{
+        "losses_plots":"6lens/losses_plots",
+        "labels_and_preds":"6lens/labels_and_preds",
+        "checkpoints":"6lens/checkpoints"
+    }
+}
