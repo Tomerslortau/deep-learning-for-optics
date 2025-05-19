@@ -79,6 +79,6 @@ python -u scripts/preprocess.py --input_filename 2lens/images.hdf5 --output_file
 ```
 2. Run scripts/train.py using setup json file with structure as in setup_2lens.json. Usage example for Linux:
 ```bash
-python -u scripts/train.py --setup setup_2lens.json
+python -u scripts/train.py --setup 2lens/setup_2lens.json
 ```
 
