@@ -58,7 +58,7 @@ pip install -e .
 	- Creates results files (losses plots, mean, std for train and test datasets and scatter plots for each fault type for train and test datasets).
 	
 	FOR RUNNING THE SCRIPT WITH GPU(s):
-	- "port" is for DDP communication when there are more than two data-parallel executions
+	- "port" is for DDP communication when there at least two data-parallel executions
 	- "devices" should be list of lists of gpu cores indexes for each data-parallel execution of the traininig process. The length of the list of the devices list determines the number of such parallel runs.
 	
 	NOTES:
