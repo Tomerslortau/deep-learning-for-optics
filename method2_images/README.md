@@ -57,8 +57,9 @@ pip install -e .
 	- According to the setup file: trains / evaluates the model (multiresnet18_mlp) with Adam(W) optimizer and with or without ReducedOnPlateu learning rate scheduler and UntunedLinearWarmup.
 	- Creates results files (losses plots, mean, std for train and test datasets and scatter plots for each fault type for train and test datasets).
 	
-	FOR SCRIPT RUN WIH GPU:
-	- "devices" should be list of lists of gpu cores indexes for each parallel run of the traininig process. The length of the list of the devices list determines the number of such parallel runs.
+	FOR RUNNING THE SCRIPT WITH GPU(s):
+	- "port" is for DDP communication when there are more than two data-parallel executions
+	- "devices" should be list of lists of gpu cores indexes for each data-parallel execution of the traininig process. The length of the list of the devices list determines the number of such parallel runs.
 	
 	NOTES:
 	- With null seed for "dataset", the dataset is split to train dataset containing the first 80% examples of the dataset and test dataset containing the (remaining) last 20% examples of the dataset.
