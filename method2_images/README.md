@@ -17,7 +17,7 @@ cd deep-learning-for-optics/method2_images
 ```bash
 pip install -e .
 ```
-
+Note: this command also installs required packages from requirements.txt.
 ### Data Content
 - Directory name: 2lens
 - Content:
