@@ -1,6 +1,6 @@
 # method2_images (dl4optics_images)
 
-A deep learning based method for predicting translational and rotational misalignments of lens elements in optical systems via images. This repository supports preprocessing, training, and evaluation using PyTorch and HDF5-backed datasets.
+A deep learning based method for prediction of misalignments in imaging lens systems via images. This repository supports preprocessing, training, and evaluation using PyTorch and HDF5-backed datasets.
 
 ---
 
