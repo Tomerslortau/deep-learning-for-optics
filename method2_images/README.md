@@ -1,6 +1,6 @@
 # method2_images (dl4optics_images)
 
-A modular, DDP-ready deep learning pipeline for predicting translational and rotational faults from multi-view images and associated metadata. This repository supports scalable preprocessing, training, and evaluation using PyTorch and HDF5-backed datasets.
+A deep learning based method for predicting translational and rotational faults from images. This repository supports preprocessing, training, and evaluation using PyTorch and HDF5-backed datasets.
 
 ---
 
