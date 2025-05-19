@@ -31,8 +31,8 @@ pip install -e .
           NOTE: The values of each pixel are the intensity with measure of W/m^2 (i.e. x1e4 from W/cm^2).
 	- labels.hdf5: 1 dataset of 100 samples of deviation vectors in (x, y, theta_x, theta_y) coordinates of the lenses system's 4 elements shape (4,4), sampled from uniform distributions of ranges of (-0.25,0.25),(-0.25,0.25),(-3,3),(-3,3) in accordance.
 
-### Scripts (from scripts directory)
-## preprocess.py:
+## Scripts (from scripts directory)
+### preprocess.py
   	Receives:
 	- input_filename: relative path from Images2Faults to the HDF5 file of the images datasets.
 	- output_filename: relative path from Images2Faults to the HDF5 file of the calculated cropped images datasets.
@@ -51,7 +51,7 @@ pip install -e .
 		- (cropped) images: contains images datasets, such that for each dataset in the input file, each image is cropped to its bounding box, strecthed to the maximal size of bounding box in the dataset.
 	- Updates thresholds file if it didn't exist before the script's execution.
 	- Updates max sizes file if it didn't exist before the script's execution, or if larger bounding boxes are detected in the new processed data.
-## train.py:
+### train.py
 	Receives:
 	- setup: JSON file with configuration for the run of the file
 	
