@@ -20,12 +20,8 @@ class CheckpointHandler:
         self.labels_file = dataset_setup.labels_file
     def load_checkpoint(self):
         """
-        Load a model and optimizer state from a checkpoint file.
-
-        Args:
-            model (torch.nn.Module): The model to load the state into.
-            optimizer (torch.optim.Optimizer): The optimizer to load the state into.
-
+        Load model and optimizer states from a checkpoint file to self.trainer.
+        
         This function assumes the checkpoint file contains both the model's state dictionary
         and the optimizer's state dictionary. It also handles the case where the model's state
         dictionary keys are prefixed with 'module.' (e.g., when using DistributedDataParallel).
