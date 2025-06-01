@@ -182,7 +182,7 @@ class ImagesFaultsDataLoaderGenerator:
             shuffle = False
         else:
             batch_size = self.train_batch_size    
-            shuffle = True
+            shuffle = sampler is None
         return DataLoader(ds,sampler=sampler, batch_size=batch_size, shuffle=shuffle,
                             num_workers=num_workers,pin_memory=self.pin_memory,
                             persistent_workers=self.persistent_workers,prefetch_factor=self.prefetch_factor,
