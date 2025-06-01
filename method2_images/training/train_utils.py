@@ -237,7 +237,7 @@ class Trainer:
             # eval train ds
             train_losses, local_train_labels, local_train_predictions = self.eval_one_epoch_predict(ds='train')
             if use_ddp:
-                train_losses_tensor, train_labels, train_predictions = aggregate_and_gather_metrics_with_labels_and_preds(
+                train_losses, train_labels, train_predictions = aggregate_and_gather_metrics_with_labels_and_preds(
                     train_losses, local_train_labels, local_train_predictions, main_device, world_size
                 )
                 for i, loss in enumerate(train_losses):
@@ -247,7 +247,7 @@ class Trainer:
             # eval test ds
             val_losses, local_test_labels, local_test_predictions = self.eval_one_epoch_predict()
             if use_ddp:
-                val_losses_tensor, test_labels, test_predictions = aggregate_and_gather_metrics_with_labels_and_preds(
+                val_losses, test_labels, test_predictions = aggregate_and_gather_metrics_with_labels_and_preds(
                     val_losses, local_test_labels, local_test_predictions, main_device, world_size
                 )
                 for i, loss in enumerate(val_losses):
