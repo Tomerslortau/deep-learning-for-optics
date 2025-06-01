@@ -261,8 +261,6 @@ class Trainer:
                         labels, predictions = train_labels, train_predictions
                     else:
                         labels, predictions = test_labels, test_predictions
-                    # convert labels and predictions to np.ndarray for usage in plot_comp
-                    labels, predictions = labels.cpu().numpy(), predictions.cpu().numpy()
                     y_mean, y_std = y_stats[ds_type]['mean'], y_stats[ds_type]['std']
                     # prepare plotter and plot comparisons between labels and predictions
                     plot_comp(labels,predictions,y_mean,y_std,results_dirs,ds_type,plot_index)
