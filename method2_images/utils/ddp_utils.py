@@ -70,8 +70,8 @@ def aggregate_and_gather_metrics_with_labels_and_preds(local_losses, local_label
     return losses_tensor.tolist(), labels, predictions
 
 def aggregate_and_gather_metrics(losses, main_device):
-    losses_tensor = losses.to(main_device) # assuming losses is a tensor
+    losses_tensor = torch.tensor(losses,device=main_device,requires_grad=False) # assuming losses is a tensor
     
-    dist.all_reduce(losses,op=dist.ReduceOp.SUM)
+    dist.all_reduce(losses_tensor,op=dist.ReduceOp.SUM)
     
     return losses_tensor.tolist()
