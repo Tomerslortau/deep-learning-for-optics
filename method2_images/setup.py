@@ -6,6 +6,8 @@ setup(
     packages=find_packages(),
     install_requires=[
         "torch>=1.10",
+        "torchvision",
+        "pytorch_warmup",
         "numpy",
         "h5py",
         "opencv-python",
