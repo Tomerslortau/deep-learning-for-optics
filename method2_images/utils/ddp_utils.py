@@ -55,24 +55,26 @@ def cleanup():
     if dist.is_initialized():
         dist.destroy_process_group()
 
+def aggregate_and_gather_metrics(losses, main_device):
+    metrics = []
+    for loss in losses:
+        if isinstance(loss, torch.Tensor):
+            loss_tensor = loss.to(main_device)
+        else:
+            loss_tensor = torch.tensor(loss,device=main_device,requires_grad=False)
+        dist.all_reduce(loss_tensor,op=dist.ReduceOp.SUM)
+        metrics.append(loss_tensor.item())
+    return metrics
+
 def aggregate_and_gather_metrics_with_labels_and_preds(local_losses, local_labels, local_predictions, main_device, world_size):
-    losses_tensor = local_losses.to(main_device) # assuming local_losses is a tensor
+    losses = aggregate_and_gather_metrics(local_losses, main_device)
     gathered_labels = [torch.zeros_like(local_labels) for _ in range(world_size)]
     gathered_predictions = [torch.zeros_like(local_predictions) for _ in range(world_size)]
 
-    dist.all_reduce(losses_tensor, op=dist.ReduceOp.SUM)
     dist.all_gather(gathered_labels, local_labels)
     dist.all_gather(gathered_predictions, local_predictions)
 
     labels = torch.cat(gathered_labels).cpu().numpy()
     predictions = torch.cat(gathered_predictions).cpu().numpy()
 
-    return losses_tensor.tolist(), labels, predictions
-
-def aggregate_and_gather_metrics(losses, main_device):
-    metrics = []
-    for loss in losses:
-        loss_tensor = torch.tensor(loss,device=main_device,requires_grad=False)
-        dist.all_reduce(loss_tensor,op=dist.ReduceOp.SUM)
-        metrics.append(loss_tensor.item())
-    return metrics
+    return losses, labels, predictions
