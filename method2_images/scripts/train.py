@@ -212,7 +212,7 @@ if __name__ == "__main__":
         init_stats(ds_type,dl_gen)
     
 
-    if len(torch_setup.devices) == 0 or len(torch_setup.devices[0]) <= 1:
+    if len(torch_setup.devices) <= 1:
         run_training_process(0,1,dataset_setup,setup.model,torch_setup,setup.results,dl_gen,use_ddp=False)
     else:
         mp.spawn(run_training_process,args=(world_size,dataset_setup,setup.model,torch_setup,setup.results,dl_gen),nprocs=world_size,join=True)
