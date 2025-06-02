@@ -61,6 +61,7 @@ def aggregate_and_gather_metrics(losses, main_device):
             loss_tensor = loss.to(main_device)
         else:
             loss_tensor = torch.tensor(loss,device=main_device,requires_grad=False)
+        dist.barrier()
         dist.all_reduce(loss_tensor,op=dist.ReduceOp.SUM)
         metrics.append(loss_tensor.item())
     return metrics
@@ -69,7 +70,7 @@ def aggregate_and_gather_metrics_with_labels_and_preds(local_losses, local_label
     losses = aggregate_and_gather_metrics(local_losses, main_device)
     gathered_labels = [torch.zeros_like(local_labels) for _ in range(world_size)]
     gathered_predictions = [torch.zeros_like(local_predictions) for _ in range(world_size)]
-
+    dist.barrier()
     dist.all_gather(gathered_labels, local_labels)
     dist.all_gather(gathered_predictions, local_predictions)
 
