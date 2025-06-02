@@ -125,8 +125,8 @@ def run_training_process(rank: int,world_size: int ,dataset_setup,model_setup,to
         main_device = torch_setup.devices[0][0].index
         devices = [main_device]
     ds_train, ds_test = load_datasets(dataset_setup)
-    y_stats = {'train':{'mean':ds_train.y_mean.numpy(),'std':ds_train.y_std.numpy()},
-                'test':{ 'mean':ds_test.y_mean.numpy(), 'std':ds_test.y_std.numpy()}}
+    y_stats = {'train':{'mean':ds_train.y_mean.numpy().copy(),'std':ds_train.y_std.numpy().copy()},
+                'test':{ 'mean':ds_test.y_mean.numpy().copy(), 'std':ds_test.y_std.numpy().copy()}} # .copy() added for protection from unintended mutations
     model = init_model(ds_train,devices, use_ddp)
     optimizer = init_optimizer(model,model_setup)
     num_epochs = 1 if model_setup.mode == 'eval' else model_setup.num_epochs
