@@ -11,8 +11,14 @@ Allows application of L1 loss on a subset of output coordinates (e.g., fault-spe
 class NonStandardizedSubsetL1Loss(nn.Module):
     def __init__(self,fault_indicies=None,y_stats=None,main_device='cpu',reduction='mean'):
         """
-            fault_indicies: A tuple or a list of fault indicies or a boolean mask to select fault elements
-            reduction: 'mean', 'std' or 'none'
+            fault_indicies: A tuple or a list of fault indicies or a boolean mask to select fault elements.
+            y_stats:        An optional dictionary containing the mean and std of the y values for destandarization.
+                            If the dictionary is None then no destrandization is applied.
+            main_device:    Device to be used for the L1 Loss calculation
+            reduction:      'mean', 'std' or 'none'
+
+            NOTE:           In y_stats is not None, input tensors of forward(*,*,ds_type) are considered to have
+                            the same shape of y_stats[ds_type]['mean'] and y_stats[ds_type]['std']
         """
         super().__init__()
         self.fault_indicies = fault_indicies

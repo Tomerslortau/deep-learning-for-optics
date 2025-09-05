@@ -1,8 +1,8 @@
 """
-models package
+model_utils package
 
-Contains model architectures and loss functions for image-metadata fusion and prediction tasks.
+Contains model architectures and loss functions for the predictions of deviation vectors (faults) according to given images
 """
 
 from .losses import NonStandardizedSubsetL1Loss
-from .multi_resnet18_mlp import MultiResNet18_MLP
+from .ResNet18 import ResNet18
