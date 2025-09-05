@@ -1,6 +1,0 @@
-h5py
-numpy
-PyTorch
-matplotlib
-tqdm
-opencv-python
