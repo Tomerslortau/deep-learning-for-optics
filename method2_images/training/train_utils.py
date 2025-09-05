@@ -2,11 +2,12 @@ import torch
 from tqdm import tqdm
 from utils import *
 import os
+import torch.distributed as dist
 """
 
 Defines the Trainer class for controlling model training and evaluation:
 - Supports gradient accumulation
-- Integrates both warmup and learning rate scheduling
+- Integrates learning rate scheduling
 - Evaluates model on train and test sets
 - Handles checkpoint saving and evaluation plotting
 
@@ -16,7 +17,7 @@ Defines the Trainer class for controlling model training and evaluation:
 class Trainer:
     def __init__(self,dl_train,dl_test,train_size: int, test_size:int ,gradient_accumulation_steps: int,
                         device:str,model,train_criterion,eval_criterions,desc_eval_criterions:list[str],
-                        optimizer,lr_scheduler,warmup_scheduler,use_ddp:bool, losses_plots_dir:str):
+                        optimizer,lr_scheduler,use_ddp:bool, losses_plots_dir:str):
         self.dl_train = dl_train
         self.dl_test = dl_test
         self.train_size = train_size
@@ -30,14 +31,16 @@ class Trainer:
         assert len(self.eval_criterions) == len(self.desc_eval_criterions), f'Number of evaluation criterions ({len(eval_criterions)}) should be the same as the number of descriptions of such critertions ({len(desc_eval_criterions)})'
         self.optimizer = optimizer
         self.lr_scheduler = lr_scheduler
-        self.warmup_scheduler = warmup_scheduler
         self.train_losses = [[] for _ in eval_criterions]
         self.val_losses = [[] for _ in eval_criterions]
         self.lrs = []
         self.use_ddp = use_ddp
         self.losses_plots_dir = losses_plots_dir
         self.start_from_checkpoint = False
-
+        self.device_type = 'cuda' if isinstance(self.device,int) else 'cpu'
+        self.scaler = torch.amp.GradScaler(self.device_type)
+        self.starting_epoch = 0
+        #self.min_val = 1e2
     def _get_dataloader_and_size(self,ds):
         if ds == 'test':
             dl = self.dl_test
@@ -47,88 +50,57 @@ class Trainer:
             size = self.train_size
         return dl, size
 
-    def _move_batch_to_device(self, images, metadata_list, labels):
+    def _move_batch_to_device(self, images, labels):
         """
-        Moves a batch of images, metadata, and labels to the specified device.
+        Moves a batch of images, and labels to the specified device.
 
             images (list of torch.Tensor): List of image tensors to move.
-            metadata_list (list of torch.Tensor): List of metadata tensors to move.
             labels (torch.Tensor): Tensor of labels to move.
 
             tuple:
                 - new_images (list of torch.Tensor): Images moved to the target device.
-                - new_metadata_list (list of torch.Tensor): Metadata moved to the target device.
                 - labels (torch.Tensor): Labels moved to the target device.
 
             The returned lists and tensor are new objects on the target device; the original inputs are not modified.
         """
         new_images = []
-        new_metadata_list = []
-        for image, metadata in list(zip(images, metadata_list)):
+        for image in images:
             new_images.append(image.to(self.device, non_blocking=True))
-            new_metadata_list.append(metadata.to(self.device, non_blocking=True))
-        return new_images, new_metadata_list, labels.to(self.device, non_blocking=True)
-    def _get_epoch(self):
-        """
-        Returns the number of epochs based on the recorded training losses.
-
-        This method calculates the number of epochs by determining the length of the first element
-        in the `train_losses` attribute. It asserts that there is at least one epoch recorded and
-        that the number of training loss records matches the number of validation loss records.
-
-        Returns:
-            int: The number of epochs.
-
-        Raises:
-            AssertionError: If no epochs are recorded in `train_losses`.
-            AssertionError: If the number of training and validation loss records do not match.
-        """
-        num_epochs = len(self.train_losses[0])
-        assert num_epochs > 0, f'No epochs info'
-        assert num_epochs == len(self.val_losses), f'Number of records for train losses (num_epochs) \
-                                                                    and validation losses ({self.val_losses}) should be equal '
-        return num_epochs - 1
-    def _get_ten_interval_index_of_epoch(self):
-        """
-        Calculates the current ten-interval index based on the number of completed epochs.
-
-        Returns:
-            int: The index representing the current interval of ten epochs.
-
-        Raises:
-            AssertionError: If there are no epochs recorded in train_losses.
-            AssertionError: If the number of train_losses and val_losses records do not match.
-
-        Notes:
-            - Assumes self.train_losses is a list of lists, where each sublist contains loss values per epoch.
-            - Assumes self.val_losses is a list with validation loss values per epoch.
-            - The returned index increases by 1 every 10 epochs (e.g., epochs 0-9 -> 0, 10-19 -> 1, etc.).
-        """
-        num_epochs = self._get_epoch()
-        return (num_epochs - 1) // 10
+        return new_images, labels.to(self.device, non_blocking=True)
     @clean_cuda_cache_and_gc
     def train_one_epoch(self):
         self.model.train()
         complete_optimization_step = False
         for batch_num, batch in enumerate(tqdm(self.dl_train, desc='train batches', unit='batch')):
             # unpack batch and move it to self.device
-            images, metadata_list, labels = batch
+            images, labels = batch
             
-            images, metadata_list, labels = self._move_batch_to_device(images, metadata_list, labels)
+            images, labels = self._move_batch_to_device(images, labels)
             
             if batch_num % self.gradient_accumulation_steps == 0:
                 self.optimizer.zero_grad()
                 complete_optimization_step = False
-                        
-            predictions = self.model([images, metadata_list])
-            loss = self.train_criterion(predictions, labels) / self.gradient_accumulation_steps
-            loss.backward()
+            
+            with torch.autocast(device_type=self.device_type,dtype=torch.bfloat16):
+                predictions = self.model(images)
+                loss = self.train_criterion(predictions, labels) / self.gradient_accumulation_steps
+            if self.scaler is not None:
+                self.scaler.scale(loss).backward()
+            else:
+                loss.backward()
             if (batch_num + 1) % self.gradient_accumulation_steps == 0:
-                self.optimizer.step()
+                if self.scaler is not None:
+                    self.scaler.step(self.optimizer)
+                    self.scaler.update()
+                else:
+                    self.optimizer.step()
                 complete_optimization_step = True
         if not complete_optimization_step:
-            self.optimizer.step()
-            complete_optimization_step = True
+            if self.scaler is not None:
+                self.scaler.step(self.optimizer)
+                self.scaler.update()
+            else:
+                self.optimizer.step()
     @clean_cuda_cache_and_gc
     def eval_one_epoch(self,ds='test'):
         ds_losses = torch.zeros(len(self.eval_criterions),requires_grad=False)
@@ -138,16 +110,17 @@ class Trainer:
             dl, size = self._get_dataloader_and_size(ds)
             for batch_num, batch in enumerate(tqdm(dl, desc='test batches', unit='batch')):
                 # unpack batch and move it to self.device
-                images, metadata_list, labels = batch
+                images, labels = batch
             
-                images, metadata_list, labels = self._move_batch_to_device(images, metadata_list, labels)
+                images, labels = self._move_batch_to_device(images, labels)
                 # forward step
-                predictions = self.model([images, metadata_list])
-                p = labels.shape[0] / size
-                for i, criterion in enumerate(self.eval_criterions):
-                    loss = (criterion(predictions, labels) if i == 0 else criterion(predictions, labels, ds)) * p
-                    # add to mean loss (appropriate to mean reduction for the loss)
-                    ds_losses[i] += loss.item()
+                with torch.autocast(device_type=self.device_type,dtype=torch.bfloat16):
+                    predictions = self.model(images)
+                    p = labels.shape[0] / size
+                    for i, criterion in enumerate(self.eval_criterions):
+                        loss = (criterion(predictions, labels) if i == 0 else criterion(predictions, labels, ds)) * p
+                        # add to mean loss (appropriate to mean reduction for the loss)
+                        ds_losses[i] += loss.item()
         if ds == 'test':
             for i, ds_loss in enumerate(ds_losses):
                 self.val_losses[i].append(ds_loss.item())
@@ -157,22 +130,11 @@ class Trainer:
         return ds_losses
     
     def lr_scheduler_step(self,loss):
-        # Record current learning rate
         if self.lr_scheduler is not None:
-            # Both main LR scheduler and warmup dampening are active
-            if self.warmup_scheduler is not None:
-                # Apply warmup dampening temporarily during LR scheduler step
-                with self.warmup_scheduler.dampening():
-                    self.lr_scheduler.step(loss)
-            else:
-                # Only main LR scheduler is used
-                self.lr_scheduler.step(loss)
-        elif self.warmup_scheduler is not None:
-            # No main LR scheduler; warmup scheduler controls LR directly
-            self.warmup_scheduler.step()
+            self.lr_scheduler.step(loss)
 
     @clean_cuda_cache_and_gc
-    def eval_one_epoch_predict(self,ds='test'): # 30.11.24: previously named eval_one_epoch_predict_batch, added lr scheduler step and losses history update
+    def eval_one_epoch_predict(self,ds='test'):
         ds_losses = torch.zeros(len(self.eval_criterions),requires_grad=False)
         # validation
         self.model.eval()
@@ -182,16 +144,17 @@ class Trainer:
             dl, size = self._get_dataloader_and_size(ds)
             for batch_num,batch in enumerate(tqdm(dl, desc='test batches', unit='batch')):
                 # unpack batch and move it to self.device
-                images, metadata_list, labels = batch
+                images, labels = batch
             
-                images, metadata_list, labels = self._move_batch_to_device(images, metadata_list, labels)
+                images, labels = self._move_batch_to_device(images, labels)
                 # forward step
-                predictions = self.model([images, metadata_list])
-                p = labels.shape[0] / size
-                for i, criterion in enumerate(self.eval_criterions):
-                    loss = (criterion(predictions, labels) if i == 0 else criterion(predictions, labels, ds)) * p
-                    # add to mean loss (appropriate to mean reduction for the loss)
-                    ds_losses[i] += loss.item()
+                with torch.autocast(device_type=self.device_type,dtype=torch.bfloat16):
+                    predictions = self.model(images)
+                    p = labels.shape[0] / size
+                    for i, criterion in enumerate(self.eval_criterions):
+                        loss = (criterion(predictions, labels) if i == 0 else criterion(predictions, labels, ds)) * p
+                        # add to mean loss (appropriate to mean reduction for the loss)
+                        ds_losses[i] += loss.item()
                 all_labels.append(labels)
                 all_predictions.append(predictions)
         labels_cat = torch.cat(all_labels)#.cpu().numpy()
@@ -221,16 +184,22 @@ class Trainer:
 
     def process_epoch(self, rank, train_sampler, test_sampler, epoch, checkpointer,
                         y_stats, main_device, world_size, results_dirs, dataset_setup, use_ddp):
+        epoch += self.starting_epoch
         if use_ddp:
             train_sampler.set_epoch(epoch)
             test_sampler.set_epoch(epoch)
         if epoch != 0:
-            # update schedulers (lr and warmup)
-            self.lr_scheduler_step(self.val_losses[0][-1])
+            # update lr schedulers
+            self.lr_scheduler_step(self.train_losses[0][-1])
             # train epoch
             self.train_one_epoch()
             if use_ddp:
                 dist.barrier()
+        # Notes:
+        # 1. For deeper understanding of the learning progress without exploiting too much storage memory and time overhead,
+        #    we store additional results (scatter plots with tendency line, predictions and ground truths for each dataset) each 10 epochs
+        # 2. For each period section of 10 epochs we store the last executed checkpoint, not only for the reasons mentioned in section 1,
+        #    but also for being able to continue the run of the model (with or without ddp) from a desired ending of a 10 epochs period section
         plot_index = epoch // 10
         plot_epoch = (epoch % 10 == 0)
         if plot_epoch:
@@ -243,7 +212,7 @@ class Trainer:
                 for i, loss in enumerate(train_losses):
                     self.train_losses[i][-1] = loss
             else:
-                train_labels, train_predictions = local_train_labels, local_train_predictions
+                train_labels, train_predictions = local_train_labels.cpu().numpy(), local_train_predictions.to(torch.float32).cpu().numpy()
             # eval test ds
             val_losses, local_test_labels, local_test_predictions = self.eval_one_epoch_predict()
             if use_ddp:
@@ -253,10 +222,9 @@ class Trainer:
                 for i, loss in enumerate(val_losses):
                     self.val_losses[i][-1] = loss
             else:
-                test_labels, test_predictions = local_test_labels, local_test_predictions
-
+                test_labels, test_predictions = local_test_labels.cpu().numpy(), local_test_predictions.to(torch.float32).cpu().numpy()
             for ds_type in ['train','test']:
-                if (rank == (1 % world_size) and ds_type == 'train') or (rank == (2 % world_size) and ds_type == 'test'):
+                if world_size == 0 or (rank == (1 % world_size) and ds_type == 'train') or (rank == (2 % world_size) and ds_type == 'test'):
                     if ds_type=='train':
                         labels, predictions = train_labels, train_predictions
                     else:
@@ -287,6 +255,9 @@ class Trainer:
 
         if rank == 0:
             checkpointer.save_checkpoint(epoch, plot_index)
+            #if self.min_val > val_losses[0][-1]:
+                #self.min_val = val_losses[0][-1]
+                #checkpointer.save_checkpoint(epoch, 'min_val')
             for i,(title,units) in enumerate(self.desc_eval_criterions):
                 print(f"Epoch {epoch}: Train {title} Loss: {train_losses[i]:.4f}, Val {title} Loss: {val_losses[i]:.4f}")
             self.plot_all_losses(plot_index)
