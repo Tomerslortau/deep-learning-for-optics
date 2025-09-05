@@ -1,6 +1,6 @@
 required_structure = {
-    "dataset": ["images_file", "labels_file", "stats_dir", "seed", "truncate_to"],
-    "model": ["lr", "optimizer", "weight_decay", "lr_scheduler_decay", "use_warmup", "mode", "init_checkpoint", "gradient_accumulation_steps",
+    "dataset": ["images_file", "labels_file", "stats_dir", "seed", "std_threshold", "truncate_to"],
+    "model": ["lr", "optimizer", "weight_decay", "lr_scheduler_factor",  "patience", "mode", "init_checkpoint", "gradient_accumulation_steps",
                 "num_epochs"],
     "torch": ["port", "seed", "devices"],
     "dataloader": ["stats_batch_size", "train_batch_size", "num_workers", "pin_memory", "persistent_workers", "prefetch_factor"],
