@@ -6,15 +6,14 @@ import h5py
 import torch
 import torch.nn as nn
 from torch.optim.lr_scheduler import ReduceLROnPlateau
-from pytorch_warmup import UntunedLinearWarmup
 from torch.utils.data import Dataset, DataLoader
 from torch.utils.data.distributed import DistributedSampler
 from sys import path
 from tqdm import tqdm
 import os
 import gc
-from datasets import *
-from models import *
+from datasets_utils import *
+from model_utils import *
 from training import *
 from utils import *
 # =====   END: IMPORT MODULES ===
@@ -73,32 +72,20 @@ def load_datasets(dataset_setup):
 
     return ds_train, ds_test
 
-def init_model(ds_train,devices, use_ddp):
-    resolution = [ds_train.f_images[ds_name].shape[2:] for ds_name in ds_train.images_ds_names] 
-    model = MultiResNet18_MLP(ds_train.num_images, ds_train.metadata_size, ds_train.labels_shape, devices)
+def init_model(ds_train, main_device, use_ddp):
+    # assumes that the positive std region of the middle image is the largest
+    y_start, y_end, x_start, x_end = ds_train.positive_std_region[ds_train.num_images // 2]
+    model = ResNet18((y_end-y_start, x_end - x_start),ds_train.num_images,ds_train.labels_shape, main_device)
     if use_ddp:
-        model = DDP(model) # Note: device_ids and output_ids are None in order to allow the devices managment to occur from the model side
+        model = DDP(model) # Note: device_ids and output_ids are None in order to allow the main_device managment to occur from the model side
     return model
 
 def init_scheduler(optimizer,model_setup):
-    if model_setup.lr_scheduler_decay is not None:
-        lr_scheduler = ReduceLROnPlateau(optimizer,'min',patience=10,factor=model_setup.lr_scheduler_decay)
+    if model_setup.lr_scheduler_factor is not None:
+        lr_scheduler = ReduceLROnPlateau(optimizer,'min',patience=model_setup.patience,factor=model_setup.lr_scheduler_factor)
     else:
         lr_scheduler = None
     return lr_scheduler
-
-def init_warmup_scheduler(optimizer,model_setup):
-    if model_setup.use_warmup:
-        warmup_scheduler = UntunedLinearWarmup(optimizer)
-        # The UntunedLinearWarmup scales the effective learning rate by t / 2000 at each epoch,
-        # where t is the current epoch number. This dampens the learning rate early in training.
-        # Since num_epochs << 2000 (e.g., 260 < 2000), the factor remains < 1,
-        # gradually increasing toward the target learning rate.
-        # This is designed for use with AdamW (beta2 = 0.999) and complements
-        # the main validation loss-based learning rate scheduler.
-    else:
-        warmup_scheduler = None
-    return warmup_scheduler
 
 def init_dataloaders(rank, dl_gen, ds_train, ds_test, world_size, use_ddp):
     if use_ddp:
@@ -115,19 +102,22 @@ def init_dataloaders(rank, dl_gen, ds_train, ds_test, world_size, use_ddp):
     
     return dl_train, dl_test, train_sampler, test_sampler
 
-def run_training_process(rank: int,world_size: int ,dataset_setup,model_setup,torch_setup,results_dirs,dl_gen,use_ddp:bool = True):
+def run_training_process(rank: int, world_size: int , dataset_setup, model_setup, torch_setup, results_dirs, dl_gen, use_ddp: bool = True):
     if use_ddp:
-        main_device, devices = init_distributed_mode(rank,world_size,torch_setup)
-    elif len(torch_setup.devices) == 0:
-        main_device = 'cpu'
-        devices = [main_device]
+        main_device = init_distributed_mode(rank, world_size, torch_setup)
     else:
-        main_device = torch_setup.devices[0][0].index
-        devices = [main_device]
+        main_device = torch_setup.devices[0].index
     ds_train, ds_test = load_datasets(dataset_setup)
-    y_stats = {'train':{'mean':ds_train.y_mean.numpy().copy(),'std':ds_train.y_std.numpy().copy()},
-                'test':{ 'mean':ds_test.y_mean.numpy().copy(), 'std':ds_test.y_std.numpy().copy()}} # .copy() added for protection from unintended mutations
-    model = init_model(ds_train,devices, use_ddp)
+
+    y_stats = {'train':{'mean':ds_train.y_mean.numpy().copy(), 'std':ds_train.y_std.numpy().copy()},
+                'test':{ 'mean':ds_test.y_mean.numpy().copy(), 'std':ds_test.y_std.numpy().copy()}}
+    
+    train_size = len(ds_train)
+    test_size = len(ds_test)
+
+    dl_train, dl_test, train_sampler, test_sampler = init_dataloaders(rank, dl_gen, ds_train, ds_test, world_size, use_ddp)
+
+    model = init_model(ds_train,main_device, use_ddp)
     optimizer = init_optimizer(model,model_setup)
     num_epochs = 1 if model_setup.mode == 'eval' else model_setup.num_epochs
     train_criterion = nn.MSELoss()
@@ -139,15 +129,10 @@ def run_training_process(rank: int,world_size: int ,dataset_setup,model_setup,to
     ]
 
     lr_scheduler = init_scheduler(optimizer,model_setup)
-    warmup_scheduler = init_warmup_scheduler(optimizer,model_setup)
 
-    train_size = len(ds_train)
-    test_size = len(ds_test)
-
-    dl_train, dl_test, train_sampler, test_sampler = init_dataloaders(rank, dl_gen, ds_train, ds_test, world_size, use_ddp)
     trainer = Trainer(dl_train,dl_test,train_size,test_size,model_setup.gradient_accumulation_steps,
                             main_device,model,train_criterion,eval_criterions,desc_eval_criterions,optimizer,
-                            lr_scheduler,warmup_scheduler,use_ddp,results_dirs.losses_plots)
+                            lr_scheduler,use_ddp,results_dirs.losses_plots)
 
     checkpointer = CheckpointHandler(dataset_setup, model_setup, results_dirs.checkpoints, trainer)
     
@@ -175,17 +160,20 @@ if __name__ == "__main__":
     dataset_setup = setup.dataset
     # Modify devices in torch_setup.devices from cuda_num to torch.device(cuda:cuda_num) if torch.cuda.is_available()
     #                                                                                       (otherwise to cpu)
-    torch_setup.devices = [[torch.device(f'cuda:{cuda_num}' if torch.cuda.is_available() else 'cpu')
-                                for cuda_num in cuda_nums]
-                                for cuda_nums in torch_setup.devices]
-    world_size = len(torch_setup.devices)
+    if torch_setup.devices is None or len(torch_setup.devices) == 0:
+        torch_setup.devices = [torch.device('cpu')]
+        world_size = 0
+    else:
+        torch_setup.devices = [torch.device(f'cuda:{cuda_num}' if torch.cuda.is_available() else 'cpu')
+                                    for cuda_num in torch_setup.devices]
+        world_size = len(torch_setup.devices)
 
     images_file = setup.dataset.images_file
     labels_file = setup.dataset.labels_file
 
     override_all_next = False
-    for dirpath in [setup.results.losses_plots, setup.results.labels_and_preds,
-                    setup.results.checkpoints, setup.dataset.stats_dir]:
+    for dirpath in [setup.dataset.stats_dir, setup.results.losses_plots, setup.results.labels_and_preds,
+                    setup.results.checkpoints]:
         full_dirpath = os.path.join(os.getcwd(),dirpath)
         if not os.path.exists(full_dirpath):
             print(f'creating directory: {dirpath}')
@@ -196,14 +184,18 @@ if __name__ == "__main__":
             if override_all_next:
                 with open(setup_json_file_dest_path,'w') as f:
                     json.dump(input_setup_dict,f)
-            ans = input(f'{dirpath} already exists. Do you wish to override it? (Y/A/[N])')
-            if ans == 'Y' or ans == 'A':
-                with open(setup_json_file_dest_path,'w') as f:
-                    json.dump(input_setup_dict,f)
-                if ans == 'A':
-                    override_all_next = True
             else:
-                quit()
+                ans = input(f'{setup_json_file_dest_path} already exists. Do you wish to override it? (Y/A/[N])')
+                if ans == 'Y' or ans == 'A':
+                    with open(setup_json_file_dest_path,'w') as f:
+                        json.dump(input_setup_dict,f)
+                    if ans == 'A':
+                        override_all_next = True
+                else:
+                    quit()
+        else:
+            with open(setup_json_file_dest_path,'w') as f:
+                json.dump(input_setup_dict,f)
 
     dl_gen = ImagesFaultsDataLoaderGenerator(setup.dataloader,world_size)
     
@@ -213,7 +205,7 @@ if __name__ == "__main__":
     
 
     if len(torch_setup.devices) <= 1:
-        run_training_process(0,1,dataset_setup,setup.model,torch_setup,setup.results,dl_gen,use_ddp=False)
+        run_training_process(0,world_size,dataset_setup,setup.model,torch_setup,setup.results,dl_gen,use_ddp=False)
     else:
         mp.spawn(run_training_process,args=(world_size,dataset_setup,setup.model,torch_setup,setup.results,dl_gen),nprocs=world_size,join=True)
 
