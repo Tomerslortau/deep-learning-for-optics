@@ -53,7 +53,7 @@ Note: this command also installs required packages from requirements.txt.
 	- First epoch is always evaluation.
 	- "mode" can be "train" or "eval".
 		If "mode" is "train" and "init_checkpoint" is not null then the model trains from the "init_checkpoint", otherwise it trains from a random initialization of the model.
-		If "mode" is "eval" then "init_checkpoint" is expected to be not null, the run is equivalent for "train" with one epoch and "init_checkpoint" not null.
+  		If "mode" is "eval" and "init_checkpoint" is not null then the model is evaluated according to the given checkopint.
 	
 
 
