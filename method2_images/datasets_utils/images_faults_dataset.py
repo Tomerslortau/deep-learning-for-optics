@@ -98,7 +98,6 @@ class ImagesFaultsDataset(Dataset):
             label = (label - self.y_mean) / self.y_std
         # Load and normalize all image datasets for this sample
         images = []
-        metadata_list = []
         for i,image_ds_name in enumerate(self.images_ds_names):
             # load image tensor
             img_data = self.f_images[image_ds_name][sub_idx] # Shape: (N_pixels_x, N_pixels_y)
