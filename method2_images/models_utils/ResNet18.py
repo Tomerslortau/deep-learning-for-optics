@@ -35,7 +35,7 @@ class ResNet18(nn.Module):
             self.upsamples = nn.ModuleList()
             for i in range(num_images - 1):
                 self.upsamples.append(nn.Upsample(size=mid_image_shape, mode='bilinear', align_corners=False))
-        # Load the pre-trained ResNet18 model
+        # Load the ResNet18 model
         self.resnet18 = models.resnet18(weights=None)
         # Replace the first convolutional layer to accept num_images-channel input (grayscale images)
         self.resnet18.conv1 = nn.Conv2d(num_images, 64, kernel_size=3, stride=1, padding=1, bias=False)
