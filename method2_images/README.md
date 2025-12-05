@@ -50,9 +50,13 @@ Note: this command also installs required packages from requirements.txt.
 	- "train_batch_size" is the batch size for each dataloader, i.e. micro-batch size for each parallel run of the training process. The effective batch size of the training process is: train_batch_size x len(torch.devices) x gradient_accumulation_steps.
 	- If prefetch factor is null then it is initialized to 2 * "num_workers", unless "num_workers" is zero.
 	- Optional optimizers: Adam or AdamW.
-	- First epoch is always evaluation.
 	- "mode" can be "train" or "eval".
-		If "mode" is "train" and "init_checkpoint" is not null then the model trains from the "init_checkpoint", otherwise it trains from a random initialization of the model.
+		If "mode" is "train" and "init_checkpoint" is not null then:
+		- The model trains from the "init_checkpoint"
+		- The first epoch in the requested run of the script is a training epoch from the "init_checkpoint".
+		Otherwise:
+		- The model trains from a random initialization.
+		- The first epoch in the requested un of the script is evaluation of the model.
   		If "mode" is "eval" and "init_checkpoint" is not null then the model is evaluated according to the given checkopint.
 	
 
