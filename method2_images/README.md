@@ -43,7 +43,11 @@ The script trains or evaluates a ResNet18 model. The key parameters within the J
 - `mode`: Specifies the operation, expects `"train"` or `"eval"`.
 - `init_checkpoint`: Path to a pre-trained model checkpoint ('.pt' file)
 	##### Training Logic
-	- If `mode` is `"train"` and `"init_checkpoint"` is set, the model loads the corresponding training configuration (TODO: elaborate)
+	- If `mode` is `"train"` and `"init_checkpoint"` is set, the model loads the corresponding training configuration before starting the training process.
+   	NOTE: The trainig configuration includes: epoch num ,model's parameters, lr scheduler's state, lr, optimizer's state, list of lists of training and validation 		losses (standardized MSE, non-standardized MAE translational (mm), non-standardized MAE rotational (deg)).
+ 	-  If 'mode' is '"train"' and '"init_checkpoint"' is null, the model starts with randomly initialized paramters, and the first epoch is an evaluation of the model after its initlization.
+  	##### Evaluation Logic
+  	- If 'mode' is '"eval"', '"init_checkpoint"' must be set for the evaluation process to proceed.
  
 Receives:
 - setup: JSON file with configuration for the run of the file
