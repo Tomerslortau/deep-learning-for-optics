@@ -45,33 +45,22 @@ The script trains or evaluates a ResNet18 model. The key parameters within the J
 	##### Training Logic
 	- If `mode` is `"train"` and `"init_checkpoint"` is set, the model loads the corresponding training configuration before starting the training process.
    	NOTE: The trainig configuration includes: epoch num ,model's parameters, lr scheduler's state, lr, optimizer's state, list of lists of training and validation 		losses (standardized MSE, non-standardized MAE translational (mm), non-standardized MAE rotational (deg)).
- 	-  If 'mode' is '"train"' and '"init_checkpoint"' is null, the model starts with randomly initialized paramters, and the first epoch is an evaluation of the model after its initlization.
+ 	-  If `mode` is `"train"` and `"init_checkpoint"` is null, the model starts with randomly initialized paramters, and the first epoch is an evaluation of the model after its initlization.
   	##### Evaluation Logic
-  	- If 'mode' is '"eval"', '"init_checkpoint"' must be set for the evaluation process to proceed.
- 
-Receives:
-- setup: JSON file with configuration for the run of the file
+  	- If 'mode' is `"eval"`, `"init_checkpoint"` must be set for the evaluation of the model to proceed.
+#### Optimization
+- `optimizer`: Choose between `"Adam"` and `"AdamW"`.
+- For enabling lr-scheduler (ReduceLROnPlateau), validate that the values of `lr_scheduler_factor` and `patience` are set.
+  Otherwise the lr-scheduler is disabled.
+#### Data Batches and Parallelism
+The script supports distributed training using PyTorch's Distributed Data Parallel (DDP) module.
+- `train_batch_size`: The micro-batch size loaded for each DDP process to a corresponding GPU using a corresponding dataloader.
+- `devices`: A list of GPU indicies (e.g. [0,1,2,3] to use for parallel execution. The length of the list determines the number of of DDP processes.
+  If the list is empty (`[]`) or `null`, then the scripts runs sequentially on a single CPU / GPU.
+- The effective batch size, i.e. the total batch size for a training step, is the product of the `train_batch_size`, length of `devices` (if set), and the `gradient_accumulation_steps`.
+- `port`: Specifies the communication port required for DDP when multiple devices are used.
+#### Randomness and Data Split
+- If `seed` of `dataset` is `null`, the dataset is split deterministically: the first 80% for training and the last 20% for validation.
+- Torch Randomness: If the `seed` of `torch` is set, the randomness of e.g. batch shuffling and dropout layer are deterministic.
 
-Does:
-- According to the setup file: trains / evaluates the model (ResNet18) with Adam(W) optimizer and with or without ReducedOnPlateu learning rate scheduler.
-- Creates results files (losses plots, mean, std for train and test datasets and scatter plots for each fault type for train and test datasets).
-
-FOR RUNNING THE SCRIPT WITH GPU(s):
-- "port" is for DDP communication when there at least two data-parallel executions
-- "devices" should be list of gpu cores indexes for each data-parallel execution of the traininig process. The length of the list of the devices list determines the number of such parallel runs. NOTE: if not given it is considered as an empty list.
-
-NOTES:
-- With null seed for "dataset", the dataset is split to train dataset containing the first 80% examples of the dataset and test dataset containing the (remaining) last 20% examples of the dataset.
-- With null seed for "torch", the randomness (of e.g. the shuffle of the batches) is undetermined.
-- "train_batch_size" is the batch size for each dataloader, i.e. micro-batch size for each parallel run of the training process. The effective batch size of the training process is: train_batch_size x len(torch.devices) x gradient_accumulation_steps.
-- If prefetch factor is null then it is initialized to 2 * "num_workers", unless "num_workers" is zero.
-- Optional optimizers: Adam or AdamW.
-- "mode" can be "train" or "eval".
-	If "mode" is "train" and "init_checkpoint" is not null then:
-	- The model trains from the "init_checkpoint"
-	- The first epoch in the requested run of the script is a training epoch from the "init_checkpoint".
-	Otherwise:
-	- The model trains from a random initialization.
-	- The first epoch in the requested un of the script is evaluation of the model.
-	If "mode" is "eval" and "init_checkpoint" is not null then the model is evaluated according to the given checkopint.
 	
